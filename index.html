@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D0F12">
+  <meta name="description" content="Учебный прототип мониторинга БПЛА. Только вымышленные зоны, посты и тестовые данные.">
+  <title>Мониторинг БПЛА — учебный прототип</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230D0F12'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%234ADE80' stroke-width='2'/%3E%3Cpath d='M16 16 24 9' stroke='%234ADE80' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%234ADE80'/%3E%3C/svg%3E">
+  <!-- Библиотеки и шрифты лежат в vendor/: прототип работает без интернета (кроме подложки OSM).
+       Атрибут integrity для своих файлов не нужен: Git на Windows или хостинг могут поменять
+       переводы строк, хэш перестанет совпадать, и браузер заблокирует Leaflet. -->
+  <link rel="stylesheet" href="css/fonts.css?v=2.7.2">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/styles.css?v=2.7.2">
+  <!-- Карта импортов добавляет версию к каждому модулю: после обновления браузер
+       не возьмёт старый файл из кэша, а в коде модулей остаются обычные пути. -->
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/config.js": "./js/config.js?v=2.7.2",
+      "./js/dataSource.js": "./js/dataSource.js?v=2.7.2",
+      "./js/simulator.js": "./js/simulator.js?v=2.7.2",
+      "./js/routes.js": "./js/routes.js?v=2.7.2",
+      "./js/store.js": "./js/store.js?v=2.7.2",
+      "./js/radar.js": "./js/radar.js?v=2.7.2",
+      "./js/radarLayer.js": "./js/radarLayer.js?v=2.7.2",
+      "./js/map.js": "./js/map.js?v=2.7.2",
+      "./js/uavIcons.js": "./js/uavIcons.js?v=2.7.2",
+      "./js/cards.js": "./js/cards.js?v=2.7.2",
+      "./js/details.js": "./js/details.js?v=2.7.2",
+      "./js/filters.js": "./js/filters.js?v=2.7.2",
+      "./js/events.js": "./js/events.js?v=2.7.2",
+      "./js/history.js": "./js/history.js?v=2.7.2",
+      "./js/stats.js": "./js/stats.js?v=2.7.2",
+      "./js/layout.js": "./js/layout.js?v=2.7.2",
+      "./js/utils/geo.js": "./js/utils/geo.js?v=2.7.2",
+      "./js/utils/ui.js": "./js/utils/ui.js?v=2.7.2",
+      "./js/utils/export.js": "./js/utils/export.js?v=2.7.2",
+      "./js/tabLock.js": "./js/tabLock.js?v=2.7.2"
+    }
+  }
+  </script>
+  <script defer src="vendor/leaflet/leaflet.js"></script>
+  <script defer src="vendor/chartjs/chart.umd.min.js"></script>
+  <script type="module" src="./js/main.js?v=2.7.2"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Перейти к содержимому</a>
+
+  <!-- Библиотека иконок: простые линейные SVG, подключаются через <use>. -->
+  <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Штриховка условных зон на карте (используется в styles.css). -->
+      <pattern id="zone-hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
+        <rect width="9" height="9" fill="rgba(239, 68, 68, 0.10)"/>
+        <line x1="0" y1="0" x2="0" y2="9" stroke="rgba(248, 113, 113, 0.45)" stroke-width="2"/>
+      </pattern>
+    </defs>
+    <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.5 5.5"/><circle cx="12" cy="12" r="1.2"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2Z"/><path d="M9 4v14M15 6v14"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 16v-5M12 16V8M16 16v-8M20 16v-3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-track" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6"/></symbol>
+    <symbol id="i-zone" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M12 8v5M12 16v.5"/></symbol>
+    <symbol id="i-post" viewBox="0 0 24 24"><path d="M12 11v10"/><circle cx="12" cy="9" r="2"/><path d="M7.8 13.2a6 6 0 0 1 0-8.4M16.2 4.8a6 6 0 0 1 0 8.4"/></symbol>
+    <symbol id="i-follow" viewBox="0 0 24 24"><path d="M12 3 5 20l7-4 7 4Z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19Z"/><path d="M12 10v4M12 17v.5"/></symbol>
+    <symbol id="i-enter" viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M3 12h11M10 8l4 4-4 4"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5"/><path d="M10 12h11M17 8l4 4-4 4"/></symbol>
+    <symbol id="i-signal-off" viewBox="0 0 24 24"><path d="M4 20h.01M8 20v-4M12 20v-8M16 20V8M20 20V4"/><path d="m3 3 18 18"/></symbol>
+    <symbol id="i-detect" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-radar"/></svg></span>
+      <div class="brand-text">
+        <span class="brand-title">Мониторинг БПЛА</span>
+        <span class="brand-demo" role="note" title="Система не выполняет обнаружение БПЛА; все объекты, зоны и посты вымышленные"><i aria-hidden="true"></i>ДЕМО-РЕЖИМ: отображаются тестовые данные</span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Разделы системы">
+      <button id="tab-monitoring" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="view-monitoring" data-view="monitoring" title="Мониторинг"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span>Мониторинг</span></button>
+      <button id="tab-history" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-history" tabindex="-1" data-view="history" title="История"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><span>История</span></button>
+      <button id="tab-stats" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-stats" tabindex="-1" data-view="stats" title="Статистика"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg><span>Статистика</span></button>
+      <button id="tab-events" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-events" tabindex="-1" data-view="events" title="Журнал"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Журнал</span><span id="events-badge" class="tab-badge" hidden>0</span></button>
+    </nav>
+    <div class="topbar-status">
+      <div id="sim-badge" class="sim-badge" data-state="boot" title="Состояние и модельное время симулятора">
+        <span class="sim-badge-dot" aria-hidden="true"></span>
+        <span id="sim-badge-label">Подготовка</span>
+        <time id="sim-badge-time" class="mono">—</time>
+      </div>
+      <div class="clock" title="Текущее московское время (UTC+3)">
+        <span class="clock-label">МСК</span>
+        <time id="wall-clock" class="mono">—</time>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="app-message" class="app-message" role="status">Подготовка хранилища…</div>
+    <!-- Показывается, если симулятор уже работает в другой вкладке этого адреса (js/tabLock.js). -->
+    <div id="tab-lock" class="tab-lock" role="alertdialog" aria-modal="true" aria-labelledby="tab-lock-title" aria-describedby="tab-lock-text" hidden>
+      <div class="tab-lock-card panel">
+        <p class="eyebrow">Одна вкладка — одна симуляция</p>
+        <h2 id="tab-lock-title"></h2>
+        <p id="tab-lock-text" class="hint"></p>
+        <button id="tab-lock-action" class="button button-primary" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ============================ МОНИТОРИНГ ============================ -->
+    <section id="view-monitoring" class="view view-monitoring" role="tabpanel" aria-labelledby="tab-monitoring">
+      <aside id="left-panel" class="panel side-panel left-panel" aria-labelledby="left-title">
+        <div class="panel-head">
+          <h2 id="left-title"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Управление</h2>
+          <button class="icon-button drawer-close" type="button" data-close-panel aria-label="Закрыть панель управления"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="panel-scroll">
+          <section class="block" aria-labelledby="sim-title">
+            <div class="block-head">
+              <h3 id="sim-title">Симулятор</h3>
+            </div>
+            <div class="sim-readout">
+              <span id="sim-state" class="sim-state" data-state="boot">Подготовка…</span>
+              <output id="sim-clock" class="mono sim-clock" aria-label="Время симуляции">—</output>
+            </div>
+            <fieldset id="sim-controls" class="fieldset" disabled>
+              <legend class="sr-only">Управление симуляцией</legend>
+              <div class="button-row">
+                <button id="sim-start" class="button button-primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span>Пауза</span></button>
+                <button id="sim-reset" class="button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span>Сброс</span></button>
+              </div>
+              <div class="field">
+                <span class="field-label" id="sim-speed-label">Скорость симуляции</span>
+                <div class="segmented" role="radiogroup" aria-labelledby="sim-speed-label">
+                  <label><input type="radio" name="sim-speed" value="1" checked><span>×1</span></label>
+                  <label><input type="radio" name="sim-speed" value="2"><span>×2</span></label>
+                  <label><input type="radio" name="sim-speed" value="5"><span>×5</span></label>
+                  <label><input type="radio" name="sim-speed" value="10"><span>×10</span></label>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label field-label-row"><span>Объектов одновременно</span><output id="sim-count-value" class="mono value-pill">8</output></span>
+                <input id="sim-count" class="range" type="range" min="1" max="20" value="8">
+              </label>
+              <button id="sim-add" class="button button-wide" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Добавить дрон</span></button>
+            </fieldset>
+          </section>
+
+          <section class="block" aria-labelledby="filter-title">
+            <div class="block-head">
+              <h3 id="filter-title">Фильтры</h3>
+              <button id="reset-filters" class="text-button" type="button">Сбросить</button>
+            </div>
+            <fieldset id="filter-controls" class="fieldset" disabled>
+              <legend class="sr-only">Фильтры БПЛА</legend>
+              <label class="field search-field">
+                <span class="sr-only">Поиск по ID</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <input type="search" id="search-id" class="input" placeholder="ID, например UAV-0012" autocomplete="off">
+              </label>
+              <div class="field">
+                <span class="field-label" id="status-label">Статус</span>
+                <div class="chip-group" role="group" aria-labelledby="status-label">
+                  <label class="toggle-chip" data-status="active"><input name="status" type="checkbox" value="active" checked><span><i class="dot"></i>Активен</span></label>
+                  <label class="toggle-chip" data-status="warning"><input name="status" type="checkbox" value="warning" checked><span><i class="dot"></i>Предупреждение</span></label>
+                  <label class="toggle-chip" data-status="in_zone"><input name="status" type="checkbox" value="in_zone" checked><span><i class="dot"></i>В зоне</span></label>
+                  <label class="toggle-chip" data-status="lost"><input name="status" type="checkbox" value="lost" checked><span><i class="dot"></i>Потерян</span></label>
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label">Тип БПЛА</span>
+                <select id="filter-type" class="input">
+                  <option value="">Все типы</option>
+                  <option value="1">Квадрокоптер</option>
+                  <option value="2">Самолётный</option>
+                  <option value="3">Неизвестный</option>
+                </select>
+              </label>
+              <div class="field">
+                <span class="field-label field-label-row"><span id="alt-label">Высота</span><output id="altitude-range-value" class="mono value-pill">0–500 м</output></span>
+                <div class="dual-range" data-range="altitude">
+                  <input id="filter-alt-min" type="range" min="0" max="500" step="10" value="0" aria-label="Высота от, м">
+                  <input id="filter-alt-max" type="range" min="0" max="500" step="10" value="500" aria-label="Высота до, м">
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label field-label-row"><span>Скорость</span><output id="speed-range-value" class="mono value-pill">0–120 км/ч</output></span>
+                <div class="dual-range" data-range="speed">
+                  <input id="filter-speed-min" type="range" min="0" max="120" step="5" value="0" aria-label="Скорость от, км/ч">
+                  <input id="filter-speed-max" type="range" min="0" max="120" step="5" value="120" aria-label="Скорость до, км/ч">
+                </div>
+              </div>
+              <div class="field-pair">
+                <label class="field">
+                  <span class="field-label">Обнаружен с (МСК)</span>
+                  <input id="filter-from" class="input mono" type="datetime-local" step="1">
+                </label>
+                <label class="field">
+                  <span class="field-label">по (МСК)</span>
+                  <input id="filter-to" class="input mono" type="datetime-local" step="1">
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">Сортировка карточек</span>
+                <select id="filter-sort" class="input">
+                  <option value="first_seen">Сначала новые обнаружения</option>
+                  <option value="speed_kmh">По скорости (убывание)</option>
+                  <option value="altitude_m">По высоте (убывание)</option>
+                </select>
+              </label>
+            </fieldset>
+            <p id="filter-error" class="hint hint-error" role="status"></p>
+          </section>
+
+          <section class="block" aria-labelledby="layers-title">
+            <div class="block-head"><h3 id="layers-title">Слои карты</h3></div>
+            <label class="switch-row"><span class="switch-label"><i class="legend-swatch swatch-zone"></i>Контролируемые зоны</span><input id="layer-zones" class="switch" type="checkbox" checked></label>
+            <label class="switch-row"><span class="switch-label"><i class="legend-swatch swatch-post"></i>Посты и лучи</span><input id="layer-posts" class="switch" type="checkbox" checked></label>
+            <label class="switch-row"><span class="switch-label"><i class="legend-swatch swatch-boundary"></i>Граница района 15 км</span><input id="layer-boundary" class="switch" type="checkbox" checked></label>
+            <label class="switch-row"><span class="switch-label"><i class="legend-swatch swatch-track"></i>Треки всех объектов</span><input id="layer-tracks" class="switch" type="checkbox" checked></label>
+            <label class="field">
+              <span class="field-label">Длина трека</span>
+              <select id="track-minutes" class="input">
+                <option value="1">Последняя 1 минута</option>
+                <option value="5" selected>Последние 5 минут</option>
+                <option value="10">Последние 10 минут</option>
+                <option value="30">Последние 30 минут</option>
+              </select>
+            </label>
+          </section>
+        </div>
+      </aside>
+
+      <section class="map-panel" aria-label="Карта района наблюдения">
+        <div class="map-stage">
+          <div id="map" aria-label="Интерактивная карта Москвы с вымышленными зонами и постами"></div>
+
+          <div class="map-top">
+          <div class="map-toolbar" role="toolbar" aria-label="Действия с картой">
+            <button id="center-map" class="map-button" type="button" title="Показать весь район"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span>Центрировать</span></button>
+            <button id="show-tracks" class="map-button" type="button" aria-pressed="true" title="Треки всех объектов или только выбранного"><svg class="icon" aria-hidden="true"><use href="#i-track"/></svg><span>Все треки</span></button>
+            <button id="toggle-zones" class="map-button" type="button" aria-pressed="true" title="Скрыть зоны"><svg class="icon" aria-hidden="true"><use href="#i-zone"/></svg><span>Скрыть зоны</span></button>
+          </div>
+
+          <div class="map-counters" aria-label="Объекты на карте по статусам">
+            <span class="counter" data-status="active" title="Активен"><i class="dot"></i><b id="count-active" class="mono">0</b><span class="counter-label">активны</span></span>
+            <span class="counter" data-status="warning" title="Предупреждение: высота выше 300 м или скорость выше 90 км/ч"><i class="dot"></i><b id="count-warning" class="mono">0</b><span class="counter-label">предупр.</span></span>
+            <span class="counter" data-status="in_zone" title="В контролируемой зоне"><i class="dot"></i><b id="count-in_zone" class="mono">0</b><span class="counter-label">в зоне</span></span>
+            <span class="counter" data-status="lost" title="Потерян: нет обновлений более 30 с"><i class="dot"></i><b id="count-lost" class="mono">0</b><span class="counter-label">потеряны</span></span>
+          </div>
+          </div>
+
+          <div class="map-mobile-actions">
+            <button class="map-button" type="button" data-open-panel="left-panel" aria-expanded="false" aria-controls="left-panel"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><span>Управление</span></button>
+            <button class="map-button" type="button" data-open-panel="right-panel" aria-expanded="false" aria-controls="right-panel"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Объекты <b id="mobile-object-count" class="mono">0</b></span></button>
+          </div>
+
+          <details class="map-legend" open>
+            <summary>Легенда</summary>
+            <ul>
+              <li><i class="dot" style="--c: var(--st-active)"></i>Активен</li>
+              <li><i class="dot" style="--c: var(--st-warning)"></i>Предупреждение</li>
+              <li><i class="dot" style="--c: var(--st-zone)"></i>В зоне</li>
+              <li><i class="dot" style="--c: var(--st-lost)"></i>Потерян</li>
+              <li><i class="legend-swatch swatch-zone"></i>Условная зона</li>
+              <li><i class="legend-swatch swatch-post"></i>Покрытие поста</li>
+              <li><i class="dot dot-dim" style="--c: var(--st-active)"></i>Тусклый — расчётная позиция</li>
+            </ul>
+          </details>
+
+          <div id="map-notice" class="map-notice" role="status" hidden></div>
+          <aside id="drone-details" class="details-card" aria-labelledby="details-title" hidden></aside>
+        </div>
+      </section>
+
+      <aside id="right-panel" class="panel side-panel right-panel" aria-labelledby="right-title">
+        <div class="panel-head">
+          <h2 id="right-title"><svg class="icon" aria-hidden="true"><use href="#i-radar"/></svg>Объекты наблюдения</h2>
+          <button class="icon-button drawer-close" type="button" data-close-panel aria-label="Закрыть панель объектов"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="pane-switch" role="tablist" aria-label="Содержимое панели">
+          <button id="pane-tab-drones" type="button" role="tab" aria-selected="true" aria-controls="pane-drones">БПЛА <b id="pane-drone-count" class="mono">0</b></button>
+          <button id="pane-tab-scene" type="button" role="tab" aria-selected="false" aria-controls="pane-scene" tabindex="-1">Зоны и посты</button>
+        </div>
+        <div class="panel-scroll">
+          <div id="pane-drones" role="tabpanel" aria-labelledby="pane-tab-drones">
+            <div class="list-summary">
+              <span id="visible-count" class="list-count">Показано 0 из 0</span>
+            </div>
+            <div id="drone-list" class="drone-list">
+              <div class="empty-state">
+                <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-radar"/></svg></span>
+                <strong>Подготовка симулятора</strong>
+                <p>Загрузка сохранённых наблюдений…</p>
+              </div>
+            </div>
+          </div>
+          <div id="pane-scene" role="tabpanel" aria-labelledby="pane-tab-scene" hidden>
+            <div class="scene-group">
+              <h3 class="scene-title">Контролируемые зоны</h3>
+              <div id="zone-list" class="scene-list"></div>
+            </div>
+            <div class="scene-group">
+              <h3 class="scene-title">Посты наблюдения</h3>
+              <div id="post-list" class="scene-list"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ============================== ИСТОРИЯ ============================== -->
+    <section id="view-history" class="view view-page" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Архив наблюдений</p>
+          <h1>История перемещений</h1>
+        </div>
+        <dl id="history-summary" class="head-stats"></dl>
+      </header>
+
+      <div class="panel toolbar">
+        <label class="field field-grow">
+          <span class="field-label">Объект</span>
+          <select id="history-drone" class="input"><option value="">Все объекты</option></select>
+        </label>
+        <label class="field">
+          <span class="field-label">С (МСК)</span>
+          <input id="history-from" class="input mono" type="datetime-local" step="1">
+        </label>
+        <label class="field">
+          <span class="field-label">По (МСК)</span>
+          <input id="history-to" class="input mono" type="datetime-local" step="1">
+        </label>
+        <div class="field">
+          <span class="field-label">Быстрый выбор</span>
+          <div class="preset-row">
+            <button class="chip-button" type="button" data-history-preset="15m">15 мин</button>
+            <button class="chip-button" type="button" data-history-preset="1h">1 час</button>
+            <button class="chip-button" type="button" data-history-preset="today">Сегодня</button>
+            <button class="chip-button" type="button" data-history-preset="all">Весь архив</button>
+          </div>
+        </div>
+        <button id="history-load" class="button button-primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Показать</span></button>
+      </div>
+
+      <div class="panel player">
+        <div class="player-map">
+          <div id="history-map" aria-label="Карта воспроизведения сохранённых тестовых треков"></div>
+          <p id="history-map-notice" class="map-notice" role="status" hidden></p>
+          <span id="history-visible" class="player-overlay mono">0 объектов</span>
+        </div>
+        <div class="player-bar">
+          <button id="history-play" class="play-button" type="button" aria-label="Воспроизвести"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+          <div class="timeline">
+            <div class="timeline-top">
+              <output id="history-current" class="mono timeline-current">—</output>
+              <label class="timeline-speed"><span>Скорость</span>
+                <select id="history-speed" class="input input-compact">
+                  <option value="1">×1</option>
+                  <option value="5">×5</option>
+                  <option value="10" selected>×10</option>
+                  <option value="30">×30</option>
+                  <option value="60">×60</option>
+                </select>
+              </label>
+            </div>
+            <label class="sr-only" for="history-timeline">Положение на шкале времени, секунд от начала периода</label>
+            <input id="history-timeline" class="range timeline-range" type="range" min="0" max="1" step="1" value="0">
+            <div class="timeline-labels mono"><span id="history-start-label">—</span><span id="history-end-label">—</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel table-panel">
+        <div class="table-head">
+          <h2>Точки выбранного периода</h2>
+          <div class="button-row">
+            <button class="button" type="button" data-export="csv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>CSV</span></button>
+            <button class="button" type="button" data-export="json"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>JSON</span></button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr><th>ID БПЛА</th><th>Время (МСК)</th><th>Широта, °</th><th>Долгота, °</th><th>Высота, м</th><th>Скорость, км/ч</th><th>Курс, °</th><th>Пост</th></tr></thead>
+            <tbody id="history-table-body"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="history-point-count" class="hint">0 точек</span>
+          <div class="button-row">
+            <button id="history-prev" class="button button-small" type="button">Назад</button>
+            <button id="history-next" class="button button-small" type="button">Далее</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= СТАТИСТИКА ============================= -->
+    <section id="view-stats" class="view view-page" role="tabpanel" aria-labelledby="tab-stats" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Анализ тестовых данных</p>
+          <h1>Статистика наблюдений</h1>
+        </div>
+      </header>
+
+      <div class="panel toolbar">
+        <label class="field">
+          <span class="field-label">С (МСК)</span>
+          <input id="stats-from" class="input mono" type="date">
+        </label>
+        <label class="field">
+          <span class="field-label">По (МСК)</span>
+          <input id="stats-to" class="input mono" type="date">
+        </label>
+        <div class="field">
+          <span class="field-label">Период</span>
+          <div class="preset-row">
+            <button class="chip-button" type="button" data-stats-preset="1">Сегодня</button>
+            <button class="chip-button" type="button" data-stats-preset="7">7 дней</button>
+            <button class="chip-button" type="button" data-stats-preset="15">15 дней</button>
+            <button class="chip-button" type="button" data-stats-preset="all">Всё время</button>
+          </div>
+        </div>
+        <button id="stats-update" class="button button-primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span>Обновить</span></button>
+      </div>
+      <p id="stats-error" class="hint hint-error" role="status"></p>
+
+      <div id="stats-kpis" class="kpi-grid"></div>
+
+      <div class="chart-grid">
+        <article class="panel chart-card chart-wide">
+          <header class="chart-head"><div><h2>Обнаружения по дням</h2></div></header>
+          <div class="chart-canvas"><canvas id="chart-days" role="img" aria-label="Количество обнаруженных объектов по дням"></canvas></div>
+          <details class="chart-data"><summary>Числовые данные</summary><p id="chart-days-summary" class="mono"></p></details>
+        </article>
+        <article class="panel chart-card">
+          <header class="chart-head"><div><h2>Типы БПЛА</h2></div></header>
+          <div class="chart-canvas chart-canvas-donut"><canvas id="chart-types" role="img" aria-label="Доли типов обнаруженных БПЛА"></canvas></div>
+          <ul id="chart-types-legend" class="donut-legend"></ul>
+          <details class="chart-data"><summary>Числовые данные</summary><p id="chart-types-summary" class="mono"></p></details>
+        </article>
+        <article class="panel chart-card chart-full">
+          <header class="chart-head">
+            <div><h2>Активность: день недели × час</h2></div>
+            <div class="heat-scale" aria-hidden="true"><span>меньше</span><i></i><i></i><i></i><i></i><i></i><span>больше</span></div>
+          </header>
+          <div id="stats-heatmap" class="heatmap" role="img" aria-label="Тепловая карта активности по дням недели и часам суток"></div>
+          <details class="chart-data"><summary>Числовые данные</summary><p id="stats-heatmap-summary" class="mono"></p></details>
+        </article>
+        <article class="panel chart-card">
+          <header class="chart-head"><div><h2>Активность по часам суток</h2></div></header>
+          <div class="chart-canvas"><canvas id="chart-hours" role="img" aria-label="Уникальные объекты по часам суток"></canvas></div>
+          <details class="chart-data"><summary>Числовые данные</summary><p id="chart-hours-summary" class="mono"></p></details>
+        </article>
+        <article class="panel chart-card">
+          <header class="chart-head"><div><h2>Распределение по высоте, м</h2></div></header>
+          <div class="chart-canvas"><canvas id="chart-altitudes" role="img" aria-label="Распределение измерений по высоте в метрах"></canvas></div>
+          <details class="chart-data"><summary>Числовые данные</summary><p id="chart-altitudes-summary" class="mono"></p></details>
+        </article>
+      </div>
+    </section>
+
+    <!-- =============================== ЖУРНАЛ =============================== -->
+    <section id="view-events" class="view view-page" role="tabpanel" aria-labelledby="tab-events" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">События симулятора</p>
+          <h1>Журнал событий</h1>
+        </div>
+      </header>
+      <div class="panel toolbar">
+        <div class="field field-grow">
+          <span class="field-label" id="event-kind-label">Вид события</span>
+          <div id="event-kinds" class="chip-group" role="radiogroup" aria-labelledby="event-kind-label">
+            <label class="toggle-chip"><input type="radio" name="event-kind" value="" checked><span>Все <b class="mono" data-kind-count=""></b></span></label>
+            <label class="toggle-chip" data-event="detected"><input type="radio" name="event-kind" value="detected"><span><i class="dot"></i>Обнаружение <b class="mono" data-kind-count="detected"></b></span></label>
+            <label class="toggle-chip" data-event="zone_enter"><input type="radio" name="event-kind" value="zone_enter"><span><i class="dot"></i>Вход в зону <b class="mono" data-kind-count="zone_enter"></b></span></label>
+            <label class="toggle-chip" data-event="zone_exit"><input type="radio" name="event-kind" value="zone_exit"><span><i class="dot"></i>Выход из зоны <b class="mono" data-kind-count="zone_exit"></b></span></label>
+            <label class="toggle-chip" data-event="threshold_exceeded"><input type="radio" name="event-kind" value="threshold_exceeded"><span><i class="dot"></i>Превышение порога <b class="mono" data-kind-count="threshold_exceeded"></b></span></label>
+            <label class="toggle-chip" data-event="lost"><input type="radio" name="event-kind" value="lost"><span><i class="dot"></i>Потеря <b class="mono" data-kind-count="lost"></b></span></label>
+          </div>
+        </div>
+        <label class="field search-field">
+          <span class="sr-only">Поиск по ID</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="event-search" class="input" type="search" placeholder="Поиск по ID" autocomplete="off">
+        </label>
+      </div>
+      <div class="panel event-panel">
+        <div id="event-list" class="event-list"></div>
+        <div class="pagination">
+          <span id="event-count" class="hint">0 событий</span>
+          <div class="button-row">
+            <button id="events-prev" class="button button-small" type="button">Назад</button>
+            <button id="events-next" class="button button-small" type="button">Далее</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-label="Уведомления"></div>
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden aria-hidden="true"></div>
+  <noscript><div class="noscript-message">Для работы интерфейса включите JavaScript. Прототип использует только тестовые данные.</div></noscript>
+</body>
+</html>
