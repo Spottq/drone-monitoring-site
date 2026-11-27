@@ -91,10 +91,7 @@ a { color: var(--accent); }
   border: 1px solid var(--accent-line);
 }
 .brand-mark .icon { width: 24px; height: 24px; }
-.brand-text { display: flex; flex-direction: column; min-width: 0; }
 .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-.brand-demo { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--st-warning); background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.28); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; align-self: flex-start; }
-.brand-demo i { width: 6px; height: 6px; border-radius: 50%; background: var(--st-warning); flex: 0 0 auto; }
 
 .tabs { display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
 .tab {
@@ -654,7 +651,7 @@ input[type="datetime-local"].input, input[type="date"].input { font-size: 12px; 
   .kpi:nth-child(n + 4) { grid-column: span 3; }
   .event-row { grid-template-columns: 36px 160px 100px minmax(130px, 180px) 1fr 20px; }
 }
-/* Полные подписи в шапке не помещаются: колонки по содержимому, чтобы метка «ДЕМО-РЕЖИМ» не обрезалась. */
+/* Боковые колонки шапки подстраиваются под содержимое. */
 @media (max-width: 1260px) and (min-width: 1024px) {
   .topbar { grid-template-columns: auto 1fr auto; }
   .tabs { justify-self: center; }
@@ -713,7 +710,6 @@ input[type="datetime-local"].input, input[type="date"].input { font-size: 12px; 
   .tab { font-size: 12px; gap: 5px; padding: 8px 4px; }
   .tab .icon { display: none; }
   .map-mobile-actions { bottom: 22px; }
-  .brand-demo { font-size: 10px; padding: 2px 7px; white-space: normal; line-height: 1.25; border-radius: 8px; }
   .brand-title { white-space: nowrap; }
   .map-button span { display: none; }
   .map-mobile-actions .map-button span { display: inline; }
